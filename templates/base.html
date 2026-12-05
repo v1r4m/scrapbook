@@ -56,12 +56,7 @@
           vx.globalAlpha = .92; vx.fillStyle = '#f2f2f2'; vx.fillText(txt, R, y);
         };
         if (Math.floor(ms / 600) % 2 === 0) line('▶ PLAY', 0);
-        vx.globalAlpha = .5; vx.fillStyle = '#000'; vx.fillRect(vc.width - 62 + jitter, 12, 62, 13);   // dark OSD box
         line(t, 12);
-        // tape noise: a few stray pixels + an occasional tracking line
-        vx.globalAlpha = .35; vx.fillStyle = '#fff';
-        for (let k = 0; k < 4; k++) vx.fillRect(Math.random() * vc.width | 0, Math.random() * vc.height | 0, 1, 1);
-        if (Math.random() < .06) vx.fillRect(0, Math.random() * vc.height | 0, vc.width, 1);
         vx.globalAlpha = 1;
       }
       requestAnimationFrame(osd);
