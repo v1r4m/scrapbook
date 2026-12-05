@@ -50,7 +50,6 @@ main { max-width: 1440px; margin: 0 auto; padding: 0 28px 160px; }
   background: repeating-linear-gradient(90deg, #0b0b0b 0 2px, #141414 2px 4px); }
 .item .code { display: block; margin-top: 8px; }
 @media (max-width: 1000px) { .scatter { grid-template-columns: repeat(3, 1fr); } }
-@media (max-width: 680px)  { .scatter { grid-template-columns: repeat(2, 1fr); column-gap: 18px; } .item { --y: 0px !important; } }
 
 /* look tools */
 .look { margin-bottom: 0; }
@@ -103,3 +102,34 @@ button.link { background: none; border: 0; font: inherit; letter-spacing: inheri
   border: 1px dashed rgba(255,255,255,.5); background: rgba(0,0,0,.6); }
 .drop-veil[hidden] { display: none; }
 .drop-veil span { font-size: 15px; letter-spacing: .12em; }
+
+/* ---------- mobile ---------- */
+@media (hover: none) { .hint { display: none; } }
+@media (max-width: 680px) {
+  main { padding: 0 14px 110px; }
+  .top { padding: calc(14px + env(safe-area-inset-top)) 16px 14px; }
+  .logo { font-size: 17px; }
+  .top nav { font-size: 11px; }
+  .hero { padding: 22px 0 30px; }
+  .hero h1 { font-size: 13px; }
+  .upload-trigger { margin-left: 12px; color: #bbb; }
+
+  /* two loose columns: bigger photos, gentler scatter, right column staggered down */
+  .scatter { grid-template-columns: repeat(2, 1fr); column-gap: 14px; row-gap: 22px; }
+  .item { width: min(100%, calc(var(--w) + 12%)); margin: calc(var(--y) / 5) 0 0 calc(var(--x) / 3); }
+  .item:nth-child(even) { margin-top: calc(var(--y) / 5 + 56px); }
+  .item .code { margin-top: 6px; font-size: 9px; }
+
+  /* delete button: small and quiet on touch screens */
+  .look-tools { top: 4px; right: 4px; opacity: .75; }
+  .look-tools button { width: 22px; height: 22px; font-size: 10px; background: #0009; border-color: #fff2; }
+
+  .vhs { width: 114px; height: 39px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); }
+
+  .lightbox img { max-width: 100vw; max-height: 78vh; }
+  .lightbox .lb-prev, .lightbox .lb-next { top: auto; bottom: calc(18px + env(safe-area-inset-bottom)); font-size: 18px; }
+  .lb-prev { left: 24px; } .lb-next { right: 24px; }
+
+  .form { margin: 32px auto; padding: 24px 20px; }
+  input, textarea { font-size: 16px; }  /* stops iOS zooming into inputs */
+}

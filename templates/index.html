@@ -2,7 +2,7 @@
 {% block content %}
 <section class="hero center">
   <h1>[ ARCHIVE ]{% if is_admin %}<button type="button" class="upload-trigger" id="upload-trigger">[ + UPLOAD ]</button>{% endif %}</h1>
-  <p class="code" id="status" data-default="{{ '%03d' % items|length }} RECORDS{% if is_admin %} · DROP / PASTE{% endif %}">{{ '%03d' % items|length }} RECORDS{% if is_admin %} · DROP / PASTE{% endif %}</p>
+  <p class="code" id="status">{{ '%03d' % items|length }} RECORDS{% if is_admin %}<span class="hint"> · DROP / PASTE</span>{% endif %}</p>
   {% if is_admin %}<input type="file" id="file" accept="image/*,.heic,.heif" multiple hidden>{% endif %}
 </section>
 
@@ -44,7 +44,7 @@
   if (trigger) {
     const input = document.getElementById('file'), status = document.getElementById('status');
     const veil = document.getElementById('drop-veil');
-    const pad = n => String(n).padStart(3, '0');
+    const pad = n => String(n).padStart(3, '0'), idle = status.innerHTML;
     let busy = false;
 
     const send = async files => {
@@ -65,7 +65,7 @@
       } catch (e) {
         status.textContent = `> ERROR: ${e.message}`;
         busy = false; trigger.disabled = false;
-        setTimeout(() => status.textContent = status.dataset.default, 3000);
+        setTimeout(() => status.innerHTML = idle, 3000);
       }
     };
 
@@ -97,6 +97,14 @@
   box.querySelector('.lb-prev').onclick = () => open(i - 1);
   box.querySelector('.lb-next').onclick = () => open(i + 1);
   box.addEventListener('click', e => { if (e.target === box) close(); });
+  let tx = null, ty = null;
+  box.addEventListener('touchstart', e => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, { passive: true });
+  box.addEventListener('touchend', e => {
+    if (tx === null) return;
+    const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty; tx = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) open(i + (dx < 0 ? 1 : -1));
+    else if (dy > 80) close();                                   // swipe down to close
+  });
   document.addEventListener('keydown', e => {
     if (box.hidden) return;
     if (e.key === 'Escape') close();
