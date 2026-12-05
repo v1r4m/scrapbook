@@ -90,10 +90,10 @@ button.link { background: none; border: 0; font: inherit; letter-spacing: inheri
 .row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
 .row a:hover { color: #fff; }
 
-/* VHS counter — low-res canvas, upscaled 3x with hard pixels, then softened */
+/* VHS counter — low-res canvas, upscaled 2x with hard pixels, then softened */
 .vhs { position: fixed; right: 18px; bottom: 14px; z-index: 60; pointer-events: none;
-  width: 228px; height: 78px; image-rendering: pixelated; image-rendering: crisp-edges;
-  filter: blur(.6px) contrast(1.1); opacity: .8; }
+  width: 152px; height: 52px; image-rendering: pixelated; image-rendering: crisp-edges;
+  filter: blur(.45px) contrast(1.1); opacity: .8; }
 
 /* lightbox */
 .lightbox { position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.96); display: flex; align-items: center; justify-content: center; }
