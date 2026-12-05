@@ -219,35 +219,17 @@ def index():
 @admin_required
 def upload():
     files = [f for f in request.files.getlist("images") if f and f.filename]
-    caption = request.form.get("caption", "").strip()
     db = get_db()
     saved, failed = 0, 0
     for f in files:
         name = save_image(f)
         if name:
-            db.execute("INSERT INTO items (filename, caption) VALUES (?, ?)", (name, caption))
+            db.execute("INSERT INTO items (filename) VALUES (?)", (name,))
             saved += 1
         else:
             failed += 1
     db.commit()
-    if saved:
-        flash(f"{saved:03d} FILES ARCHIVED")
-    if failed:
-        flash(f"{failed}장은 이미지가 아니라서 건너뛰었어요.")
-    if not files:
-        flash("이미지를 선택해주세요.")
-    return redirect(url_for("index"))
-
-
-@app.route("/item/<int:item_id>/caption", methods=["POST"])
-@admin_required
-def update_caption(item_id):
-    get_item(item_id)
-    db = get_db()
-    db.execute("UPDATE items SET caption = ? WHERE id = ?",
-               (request.form.get("caption", "").strip(), item_id))
-    db.commit()
-    return redirect(url_for("index") + f"#item-{item_id}")
+    return {"saved": saved, "failed": failed}, (200 if saved else 400)
 
 
 @app.route("/item/<int:item_id>/delete", methods=["POST"])
@@ -263,8 +245,7 @@ def delete_item(item_id):
 
 @app.errorhandler(413)
 def too_large(_e):
-    flash("파일이 너무 커요.")
-    return redirect(url_for("index"))
+    return {"error": "too_large"}, 413
 
 
 if __name__ == "__main__":

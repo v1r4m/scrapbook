@@ -1,22 +1,10 @@
 {% extends "base.html" %}
 {% block content %}
 <section class="hero center">
-  <h1>[ ARCHIVE ]</h1>
-  <p class="code">{{ '%03d' % items|length }} RECORDS</p>
+  <h1>[ ARCHIVE ]{% if is_admin %}<button type="button" class="upload-trigger" id="upload-trigger">[ + UPLOAD ]</button>{% endif %}</h1>
+  <p class="code" id="status" data-default="{{ '%03d' % items|length }} RECORDS{% if is_admin %} · DROP / PASTE{% endif %}">{{ '%03d' % items|length }} RECORDS{% if is_admin %} · DROP / PASTE{% endif %}</p>
+  {% if is_admin %}<input type="file" id="file" accept="image/*,.heic,.heif" multiple hidden>{% endif %}
 </section>
-
-{% if is_admin %}
-<form method="post" enctype="multipart/form-data" action="{{ url_for('upload') }}" class="dropzone" id="dropzone">
-  <input type="file" name="images" id="file" accept="image/*,.heic,.heif" multiple hidden>
-  <label for="file" class="drop-label">
-    <strong>&gt; UPLOAD_</strong>
-    <span>클릭하거나 끌어다 놓기 · 여러 장 가능</span>
-    <span id="picked"></span>
-  </label>
-  <input name="caption" placeholder="CAPTION (선택)">
-  <button class="btn" id="upload-btn">TRANSMIT</button>
-</form>
-{% endif %}
 
 {% if items %}
 <div class="scatter">
@@ -24,21 +12,14 @@
   <figure class="item look" id="item-{{ item.id }}" style="{{ item.id|scatter }}">
     <div class="frame">
       <img src="{{ url_for('thumb', filename=item.filename) }}" data-full="{{ url_for('media', filename=item.filename) }}"
-           data-code="{{ item|hexhash }}" data-caption="{{ item.caption }}" alt="{{ item.caption }}" loading="lazy">
+           data-code="{{ item|hexhash }}" alt="{{ item|hexhash }}" loading="lazy">
       {% if is_admin %}
       <div class="look-tools">
-        <button type="button" title="캡션 수정" onclick="this.closest('.look').classList.toggle('editing')">✎</button>
         <form method="post" action="{{ url_for('delete_item', item_id=item.id) }}" onsubmit="return confirm('이 사진을 삭제할까요?')"><button title="삭제">✕</button></form>
       </div>
       {% endif %}
     </div>
     <span class="code">{{ item|hexhash }}</span>
-    {% if item.caption %}<figcaption class="title">{{ item.caption }}</figcaption>{% endif %}
-    {% if is_admin %}
-    <form method="post" action="{{ url_for('update_caption', item_id=item.id) }}" class="caption-form">
-      <input name="caption" value="{{ item.caption }}" placeholder="CAPTION"><button class="btn">OK</button>
-    </form>
-    {% endif %}
   </figure>
   {% endfor %}
 </div>
@@ -46,34 +27,70 @@
 <p class="placeholder center">&gt; NO SIGNAL{% if not is_admin %} — <a href="{{ url_for('login') }}">LOGIN</a> TO UPLOAD{% endif %}</p>
 {% endif %}
 
+{% if is_admin %}<div class="drop-veil" id="drop-veil" hidden><span>[ DROP TO ARCHIVE ]</span></div>{% endif %}
+
 <div class="lightbox" id="lightbox" hidden>
   <button class="lb-close" aria-label="닫기">[ X ]</button>
   <button class="lb-prev" aria-label="이전">&lt;</button>
-  <figure><img alt=""><figcaption><span class="code"></span> <span class="cap"></span></figcaption></figure>
+  <figure><img alt=""><figcaption><span class="code"></span></figcaption></figure>
   <button class="lb-next" aria-label="다음">&gt;</button>
 </div>
 {% endblock %}
 {% block scripts %}
 <script>
 (() => {
-  const dz = document.getElementById('dropzone');
-  if (dz) {
-    const input = document.getElementById('file'), picked = document.getElementById('picked');
-    const show = () => picked.textContent = input.files.length ? `${String(input.files.length).padStart(3, '0')} FILES READY` : '';
-    input.addEventListener('change', show);
-    ['dragenter', 'dragover'].forEach(e => dz.addEventListener(e, ev => { ev.preventDefault(); dz.classList.add('over'); }));
-    ['dragleave', 'drop'].forEach(e => dz.addEventListener(e, ev => { ev.preventDefault(); dz.classList.remove('over'); }));
-    dz.addEventListener('drop', ev => { input.files = ev.dataTransfer.files; show(); });
-    dz.addEventListener('submit', () => { const b = document.getElementById('upload-btn'); b.disabled = true; b.textContent = 'TRANSMITTING…'; });
+  // ---- upload: button, drag & drop anywhere, or paste from clipboard ----
+  const trigger = document.getElementById('upload-trigger');
+  if (trigger) {
+    const input = document.getElementById('file'), status = document.getElementById('status');
+    const veil = document.getElementById('drop-veil');
+    const pad = n => String(n).padStart(3, '0');
+    let busy = false;
+
+    const send = async files => {
+      files = [...files].filter(f => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
+      if (!files.length || busy) return;
+      busy = true; trigger.disabled = true;
+      status.textContent = `${pad(files.length)} FILES TRANSMITTING…`;
+      const fd = new FormData();
+      files.forEach((f, i) => fd.append('images', f, f.name || `paste-${Date.now()}-${i}.png`));
+      try {
+        const r = await fetch('{{ url_for("upload") }}', { method: 'POST', body: fd });
+        const j = await r.json().catch(() => ({}));
+        if (r.status === 413) throw new Error('FILE TOO LARGE');
+        if (r.redirected) throw new Error('SESSION EXPIRED — LOGIN AGAIN');
+        if (!r.ok) throw new Error('TRANSMISSION FAILED');
+        status.textContent = `${pad(j.saved)} FILES ARCHIVED`;
+        location.reload();
+      } catch (e) {
+        status.textContent = `> ERROR: ${e.message}`;
+        busy = false; trigger.disabled = false;
+        setTimeout(() => status.textContent = status.dataset.default, 3000);
+      }
+    };
+
+    trigger.addEventListener('click', () => input.click());
+    input.addEventListener('change', () => { send(input.files); input.value = ''; });
+
+    document.addEventListener('paste', e => {
+      if (e.target.closest && e.target.closest('input, textarea')) return;
+      const files = [...(e.clipboardData?.items || [])].filter(it => it.kind === 'file').map(it => it.getAsFile()).filter(Boolean);
+      if (files.length) { e.preventDefault(); send(files); }
+    });
+
+    let depth = 0;
+    const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
+    document.addEventListener('dragenter', e => { if (!hasFiles(e)) return; e.preventDefault(); depth++; veil.hidden = false; });
+    document.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+    document.addEventListener('dragleave', e => { if (!hasFiles(e)) return; if (--depth <= 0) { depth = 0; veil.hidden = true; } });
+    document.addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); depth = 0; veil.hidden = true; send(e.dataTransfer.files); });
   }
+
+  // ---- lightbox ----
   const imgs = [...document.querySelectorAll('.look img')];
-  const box = document.getElementById('lightbox'), bImg = box.querySelector('img');
-  const bCode = box.querySelector('.code'), bCap = box.querySelector('.cap');
+  const box = document.getElementById('lightbox'), bImg = box.querySelector('img'), bCode = box.querySelector('.code');
   let i = 0;
-  const open = n => {
-    i = (n + imgs.length) % imgs.length; const d = imgs[i].dataset;
-    bImg.src = d.full; bCode.textContent = d.code; bCap.textContent = d.caption; box.hidden = false;
-  };
+  const open = n => { i = (n + imgs.length) % imgs.length; bImg.src = imgs[i].dataset.full; bCode.textContent = imgs[i].dataset.code; box.hidden = false; };
   const close = () => { box.hidden = true; bImg.src = ''; };
   imgs.forEach((img, n) => img.addEventListener('click', () => open(n)));
   box.querySelector('.lb-close').onclick = close;
