@@ -45,30 +45,41 @@ app.config.update(
     MAX_CONTENT_LENGTH=int(os.environ.get("MAX_UPLOAD_MB", "200")) * 1024 * 1024,
 )
 
+
+# ---------- database ----------
+
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS lookbooks (
+CREATE TABLE IF NOT EXISTS items (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    title TEXT NOT NULL,
-    description TEXT DEFAULT '',
-    cover_id INTEGER,
-    created_at TEXT DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS looks (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    lookbook_id INTEGER NOT NULL REFERENCES lookbooks(id) ON DELETE CASCADE,
     filename TEXT NOT NULL,
     caption TEXT DEFAULT '',
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS idx_looks_lookbook ON looks(lookbook_id);
 """
+
+
+def init_db():
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.executescript(SCHEMA)
+        # migrate from the old lookbook/looks layout (folders removed)
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "looks" in tables:
+            conn.execute(
+                "INSERT INTO items (id, filename, caption, created_at) "
+                "SELECT id, filename, caption, created_at FROM looks ORDER BY id"
+            )
+            conn.execute("DROP TABLE looks")
+        if "lookbooks" in tables:
+            conn.execute("DROP TABLE lookbooks")
+
+
+init_db()
 
 
 def get_db():
     if "db" not in g:
         g.db = sqlite3.connect(DB_PATH)
         g.db.row_factory = sqlite3.Row
-        g.db.execute("PRAGMA foreign_keys = ON")
     return g.db
 
 
@@ -79,8 +90,11 @@ def close_db(_exc):
         db.close()
 
 
-with sqlite3.connect(DB_PATH) as _conn:
-    _conn.executescript(SCHEMA)
+def get_item(item_id):
+    item = get_db().execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
+    if item is None:
+        abort(404)
+    return item
 
 
 # ---------- template filters ----------
@@ -117,7 +131,7 @@ def admin_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
         if not is_admin():
-            return redirect(url_for("login", next=request.path))
+            return redirect(url_for("login"))
         return view(*args, **kwargs)
     return wrapped
 
@@ -130,9 +144,8 @@ def login():
         ):
             session["admin"] = True
             session.permanent = True
-            nxt = request.args.get("next", "")
-            return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("index"))
-        flash("비밀번호가 틀렸어요.")
+            return redirect(url_for("index"))
+        flash("ACCESS DENIED — 비밀번호가 틀렸어요.")
     return render_template("login.html")
 
 
@@ -142,21 +155,7 @@ def logout():
     return redirect(url_for("index"))
 
 
-# ---------- helpers ----------
-
-def get_lookbook(lb_id):
-    lb = get_db().execute("SELECT * FROM lookbooks WHERE id = ?", (lb_id,)).fetchone()
-    if lb is None:
-        abort(404)
-    return lb
-
-
-def get_look(look_id):
-    look = get_db().execute("SELECT * FROM looks WHERE id = ?", (look_id,)).fetchone()
-    if look is None:
-        abort(404)
-    return look
-
+# ---------- images ----------
 
 def save_image(file_storage):
     """Save upload, fix EXIF rotation, and make a thumbnail. Returns stored filename."""
@@ -174,14 +173,13 @@ def save_image(file_storage):
         file_storage.stream.seek(0)
         file_storage.save(UPLOAD_DIR / name)
     else:
-        # store everything else as high-quality JPEG/PNG (HEIC -> JPEG)
+        # keep transparent PNGs, store everything else as high-quality JPEG (HEIC -> JPEG)
         keep_png = ext == "png" and img.mode in ("RGBA", "LA", "P")
         name = f"{uuid.uuid4().hex}.{'png' if keep_png else 'jpg'}"
-        out = img if keep_png else img.convert("RGB")
         if keep_png:
-            out.save(UPLOAD_DIR / name, optimize=True)
+            img.save(UPLOAD_DIR / name, optimize=True)
         else:
-            out.save(UPLOAD_DIR / name, quality=92, optimize=True)
+            img.convert("RGB").save(UPLOAD_DIR / name, quality=92, optimize=True)
 
     thumb = img.convert("RGB")
     thumb.thumbnail((THUMB_WIDTH, THUMB_WIDTH * 3))
@@ -193,8 +191,6 @@ def delete_files(filename):
     for p in (UPLOAD_DIR / filename, THUMB_DIR / f"{Path(filename).stem}.jpg"):
         p.unlink(missing_ok=True)
 
-
-# ---------- media ----------
 
 @app.route("/media/<path:filename>")
 def media(filename):
@@ -211,88 +207,17 @@ def healthz():
     return "ok"
 
 
-# ---------- lookbooks ----------
+# ---------- archive ----------
 
 @app.route("/")
 def index():
-    lookbooks = get_db().execute(
-        """
-        SELECT lb.*,
-               (SELECT COUNT(*) FROM looks WHERE lookbook_id = lb.id) AS look_count,
-               COALESCE(
-                   (SELECT filename FROM looks WHERE id = lb.cover_id),
-                   (SELECT filename FROM looks WHERE lookbook_id = lb.id ORDER BY id LIMIT 1)
-               ) AS cover
-        FROM lookbooks lb ORDER BY lb.created_at DESC, lb.id DESC
-        """
-    ).fetchall()
-    return render_template("index.html", lookbooks=lookbooks)
+    items = get_db().execute("SELECT * FROM items ORDER BY id DESC").fetchall()
+    return render_template("index.html", items=items)
 
 
-@app.route("/new", methods=["GET", "POST"])
+@app.route("/upload", methods=["POST"])
 @admin_required
-def new_lookbook():
-    if request.method == "POST":
-        title = request.form.get("title", "").strip()
-        if not title:
-            flash("제목을 입력해주세요.")
-            return render_template("edit.html", lb=None)
-        db = get_db()
-        cur = db.execute(
-            "INSERT INTO lookbooks (title, description) VALUES (?, ?)",
-            (title, request.form.get("description", "").strip()),
-        )
-        db.commit()
-        return redirect(url_for("lookbook", lb_id=cur.lastrowid))
-    return render_template("edit.html", lb=None)
-
-
-@app.route("/lb/<int:lb_id>")
-def lookbook(lb_id):
-    lb = get_lookbook(lb_id)
-    looks = get_db().execute(
-        "SELECT * FROM looks WHERE lookbook_id = ? ORDER BY id DESC", (lb_id,)
-    ).fetchall()
-    return render_template("lookbook.html", lb=lb, looks=looks)
-
-
-@app.route("/lb/<int:lb_id>/edit", methods=["GET", "POST"])
-@admin_required
-def edit_lookbook(lb_id):
-    lb = get_lookbook(lb_id)
-    if request.method == "POST":
-        title = request.form.get("title", "").strip()
-        if not title:
-            flash("제목을 입력해주세요.")
-            return render_template("edit.html", lb=lb)
-        db = get_db()
-        db.execute(
-            "UPDATE lookbooks SET title = ?, description = ? WHERE id = ?",
-            (title, request.form.get("description", "").strip(), lb_id),
-        )
-        db.commit()
-        return redirect(url_for("lookbook", lb_id=lb_id))
-    return render_template("edit.html", lb=lb)
-
-
-@app.route("/lb/<int:lb_id>/delete", methods=["POST"])
-@admin_required
-def delete_lookbook(lb_id):
-    get_lookbook(lb_id)
-    db = get_db()
-    for row in db.execute("SELECT filename FROM looks WHERE lookbook_id = ?", (lb_id,)):
-        delete_files(row["filename"])
-    db.execute("DELETE FROM looks WHERE lookbook_id = ?", (lb_id,))
-    db.execute("DELETE FROM lookbooks WHERE id = ?", (lb_id,))
-    db.commit()
-    flash("룩북을 삭제했어요.")
-    return redirect(url_for("index"))
-
-
-@app.route("/lb/<int:lb_id>/upload", methods=["POST"])
-@admin_required
-def upload(lb_id):
-    get_lookbook(lb_id)
+def upload():
     files = [f for f in request.files.getlist("images") if f and f.filename]
     caption = request.form.get("caption", "").strip()
     db = get_db()
@@ -300,63 +225,46 @@ def upload(lb_id):
     for f in files:
         name = save_image(f)
         if name:
-            db.execute(
-                "INSERT INTO looks (lookbook_id, filename, caption) VALUES (?, ?, ?)",
-                (lb_id, name, caption),
-            )
+            db.execute("INSERT INTO items (filename, caption) VALUES (?, ?)", (name, caption))
             saved += 1
         else:
             failed += 1
     db.commit()
     if saved:
-        flash(f"{saved}장 올렸어요.")
+        flash(f"{saved:03d} FILES ARCHIVED")
     if failed:
         flash(f"{failed}장은 이미지가 아니라서 건너뛰었어요.")
     if not files:
         flash("이미지를 선택해주세요.")
-    return redirect(url_for("lookbook", lb_id=lb_id))
+    return redirect(url_for("index"))
 
 
-# ---------- looks ----------
-
-@app.route("/look/<int:look_id>/caption", methods=["POST"])
+@app.route("/item/<int:item_id>/caption", methods=["POST"])
 @admin_required
-def update_caption(look_id):
-    look = get_look(look_id)
+def update_caption(item_id):
+    get_item(item_id)
     db = get_db()
-    db.execute("UPDATE looks SET caption = ? WHERE id = ?",
-               (request.form.get("caption", "").strip(), look_id))
+    db.execute("UPDATE items SET caption = ? WHERE id = ?",
+               (request.form.get("caption", "").strip(), item_id))
     db.commit()
-    return redirect(url_for("lookbook", lb_id=look["lookbook_id"]) + f"#look-{look_id}")
+    return redirect(url_for("index") + f"#item-{item_id}")
 
 
-@app.route("/look/<int:look_id>/cover", methods=["POST"])
+@app.route("/item/<int:item_id>/delete", methods=["POST"])
 @admin_required
-def set_cover(look_id):
-    look = get_look(look_id)
+def delete_item(item_id):
+    item = get_item(item_id)
     db = get_db()
-    db.execute("UPDATE lookbooks SET cover_id = ? WHERE id = ?", (look_id, look["lookbook_id"]))
+    db.execute("DELETE FROM items WHERE id = ?", (item_id,))
     db.commit()
-    flash("커버로 지정했어요.")
-    return redirect(url_for("lookbook", lb_id=look["lookbook_id"]))
-
-
-@app.route("/look/<int:look_id>/delete", methods=["POST"])
-@admin_required
-def delete_look(look_id):
-    look = get_look(look_id)
-    db = get_db()
-    db.execute("DELETE FROM looks WHERE id = ?", (look_id,))
-    db.execute("UPDATE lookbooks SET cover_id = NULL WHERE cover_id = ?", (look_id,))
-    db.commit()
-    delete_files(look["filename"])
-    return redirect(url_for("lookbook", lb_id=look["lookbook_id"]))
+    delete_files(item["filename"])
+    return redirect(url_for("index"))
 
 
 @app.errorhandler(413)
 def too_large(_e):
     flash("파일이 너무 커요.")
-    return redirect(request.referrer or url_for("index"))
+    return redirect(url_for("index"))
 
 
 if __name__ == "__main__":

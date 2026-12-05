@@ -17,7 +17,6 @@
     <a href="{{ url_for('index') }}" class="logo">SCRAPBOOK</a>
     <nav>
       {% if is_admin %}
-        <a href="{{ url_for('new_lookbook') }}">[ + NEW ]</a>
         {% if auth_enabled %}<a href="{{ url_for('logout') }}">[ LOGOUT ]</a>{% endif %}
       {% else %}
         <a href="{{ url_for('login') }}">[ LOGIN ]</a>
@@ -31,23 +30,43 @@
 
   <main>{% block content %}{% endblock %}</main>
 
-  <div class="vhs" aria-label="접속 시간">
-    <span class="vhs-play">▶ PLAY</span>
-    <span id="vhs-time">00:00:00:00</span>
-  </div>
+  <canvas class="vhs" id="vhs" width="76" height="26" role="img" aria-label="접속 시간"></canvas>
 
   <script>
   (() => {
-    // VHS counter: time since this browser session first connected (HH:MM:SS:FF @30fps)
+    // VHS counter: time since this browser session first connected (HH:MM:SS:FF @30fps).
+    // Drawn on a tiny canvas and upscaled with hard pixels, so it looks like low-res tape OSD.
     const KEY = 'scrapbook:connectedAt';
     const start = +(sessionStorage.getItem(KEY) || (sessionStorage.setItem(KEY, Date.now()), Date.now()));
-    const el = document.getElementById('vhs-time'), p = n => String(n).padStart(2, '0');
-    const tick = () => {
-      const ms = Date.now() - start, s = Math.floor(ms / 1000);
-      el.textContent = `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}:${p(Math.floor(ms % 1000 / (1000 / 30)))}`;
-      requestAnimationFrame(tick);
+    const vc = document.getElementById('vhs'), vx = vc.getContext('2d'), p = n => String(n).padStart(2, '0');
+    let jitter = 0, lastFrame = -1;
+    const osd = () => {
+      const ms = Date.now() - start, s = Math.floor(ms / 1000), ff = Math.floor(ms % 1000 / (1000 / 30));
+      const frame = Math.floor(ms / (1000 / 15));            // repaint at ~15fps, choppy like tape
+      if (frame !== lastFrame) {
+        lastFrame = frame;
+        const t = `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}:${p(ff)}`;
+        if (Math.random() < .04) jitter = Math.random() < .5 ? -1 : 1; else if (Math.random() < .3) jitter = 0;
+        vx.clearRect(0, 0, vc.width, vc.height);
+        vx.font = '13px VT323, monospace'; vx.textBaseline = 'top'; vx.textAlign = 'right';
+        const R = vc.width - 1 + jitter;
+        const line = (txt, y) => {
+          vx.globalAlpha = .38; vx.fillStyle = '#ff2050'; vx.fillText(txt, R - 1, y);   // chroma bleed
+          vx.fillStyle = '#20d0ff'; vx.fillText(txt, R + 1, y);
+          vx.globalAlpha = .92; vx.fillStyle = '#f2f2f2'; vx.fillText(txt, R, y);
+        };
+        if (Math.floor(ms / 600) % 2 === 0) line('▶ PLAY', 0);
+        vx.globalAlpha = .5; vx.fillStyle = '#000'; vx.fillRect(vc.width - 62 + jitter, 12, 62, 13);   // dark OSD box
+        line(t, 12);
+        // tape noise: a few stray pixels + an occasional tracking line
+        vx.globalAlpha = .35; vx.fillStyle = '#fff';
+        for (let k = 0; k < 4; k++) vx.fillRect(Math.random() * vc.width | 0, Math.random() * vc.height | 0, 1, 1);
+        if (Math.random() < .06) vx.fillRect(0, Math.random() * vc.height | 0, vc.width, 1);
+        vx.globalAlpha = 1;
+      }
+      requestAnimationFrame(osd);
     };
-    tick();
+    (document.fonts ? document.fonts.load('13px VT323') : Promise.resolve()).finally(osd);
 
     // drifting dust particles, denser in a diagonal band
     const c = document.getElementById('dust'), ctx = c.getContext('2d');

@@ -1,5 +1,5 @@
 # scrapbook
-outfit inspo — 룩북을 만들고 사진을 모아두는 작은 Flask 앱.
+outfit inspo — 폴더 없이 사진을 한 곳에 쌓아두는 아카이브 (Flask).
 
 ## 로컬 실행
 ```bash
