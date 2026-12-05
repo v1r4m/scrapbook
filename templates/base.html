@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}scrapbook{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="top">
+    <a href="{{ url_for('index') }}" class="logo">scrapbook</a>
+    <nav>
+      {% if is_admin %}
+        <a href="{{ url_for('new_lookbook') }}" class="btn">+ 새 룩북</a>
+        {% if auth_enabled %}<a href="{{ url_for('logout') }}">로그아웃</a>{% endif %}
+      {% else %}
+        <a href="{{ url_for('login') }}">로그인</a>
+      {% endif %}
+    </nav>
+  </header>
+  {% with msgs = get_flashed_messages() %}
+    {% if msgs %}<div class="flash">{% for m in msgs %}<p>{{ m }}</p>{% endfor %}</div>{% endif %}
+  {% endwith %}
+  <main>{% block content %}{% endblock %}</main>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
