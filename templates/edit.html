@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% block content %}
-<form method="post" class="card form">
-  <h1>{{ '룩북 수정' if lb else '새 룩북' }}</h1>
-  <label>제목<input name="title" value="{{ lb.title if lb else '' }}" placeholder="2026 F/W, 출근룩, 여행 코디…" required autofocus></label>
-  <label>설명<textarea name="description" rows="4" placeholder="무드, 키워드, 메모">{{ lb.description if lb else '' }}</textarea></label>
+<form method="post" class="panel form">
+  <h1>[ {{ 'EDIT' if lb else 'NEW' }} LOOKBOOK ]</h1>
+  <label>TITLE<input name="title" value="{{ lb.title if lb else '' }}" placeholder="2026 F/W, 출근룩, 여행 코디…" required autofocus></label>
+  <label>NOTE<textarea name="description" rows="4" placeholder="무드, 키워드, 메모">{{ lb.description if lb else '' }}</textarea></label>
   <div class="row">
-    <a href="{{ url_for('lookbook', lb_id=lb.id) if lb else url_for('index') }}">취소</a>
-    <button class="btn">{{ '저장' if lb else '만들기' }}</button>
+    <a href="{{ url_for('lookbook', lb_id=lb.id) if lb else url_for('index') }}">[ CANCEL ]</a>
+    <button class="btn">{{ 'SAVE' if lb else 'CREATE' }}</button>
   </div>
 </form>
 {% endblock %}

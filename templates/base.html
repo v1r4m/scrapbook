@@ -3,25 +3,88 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}scrapbook{% endblock %}</title>
+  <title>{% block title %}SCRAPBOOK{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Silkscreen&family=VT323&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
+  <canvas id="dust" aria-hidden="true"></canvas>
+  <div class="scanlines" aria-hidden="true"></div>
+
   <header class="top">
-    <a href="{{ url_for('index') }}" class="logo">scrapbook</a>
+    <a href="{{ url_for('index') }}" class="logo">SCRAPBOOK</a>
     <nav>
       {% if is_admin %}
-        <a href="{{ url_for('new_lookbook') }}" class="btn">+ 새 룩북</a>
-        {% if auth_enabled %}<a href="{{ url_for('logout') }}">로그아웃</a>{% endif %}
+        <a href="{{ url_for('new_lookbook') }}">[ + NEW ]</a>
+        {% if auth_enabled %}<a href="{{ url_for('logout') }}">[ LOGOUT ]</a>{% endif %}
       {% else %}
-        <a href="{{ url_for('login') }}">로그인</a>
+        <a href="{{ url_for('login') }}">[ LOGIN ]</a>
       {% endif %}
     </nav>
   </header>
+
   {% with msgs = get_flashed_messages() %}
-    {% if msgs %}<div class="flash">{% for m in msgs %}<p>{{ m }}</p>{% endfor %}</div>{% endif %}
+    {% if msgs %}<div class="flash">{% for m in msgs %}<p>&gt; {{ m }}</p>{% endfor %}</div>{% endif %}
   {% endwith %}
+
   <main>{% block content %}{% endblock %}</main>
+
+  <div class="vhs" aria-label="접속 시간">
+    <span class="vhs-play">▶ PLAY</span>
+    <span id="vhs-time">00:00:00:00</span>
+  </div>
+
+  <script>
+  (() => {
+    // VHS counter: time since this browser session first connected (HH:MM:SS:FF @30fps)
+    const KEY = 'scrapbook:connectedAt';
+    const start = +(sessionStorage.getItem(KEY) || (sessionStorage.setItem(KEY, Date.now()), Date.now()));
+    const el = document.getElementById('vhs-time'), p = n => String(n).padStart(2, '0');
+    const tick = () => {
+      const ms = Date.now() - start, s = Math.floor(ms / 1000);
+      el.textContent = `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}:${p(Math.floor(ms % 1000 / (1000 / 30)))}`;
+      requestAnimationFrame(tick);
+    };
+    tick();
+
+    // drifting dust particles, denser in a diagonal band
+    const c = document.getElementById('dust'), ctx = c.getContext('2d');
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let W, H, dots = [];
+    const resize = () => {
+      const dpr = devicePixelRatio || 1;
+      W = innerWidth; H = innerHeight;
+      c.width = W * dpr; c.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const n = Math.round(W * H / 2200);
+      dots = Array.from({ length: n }, () => {
+        const band = Math.random() < .55;               // cluster along a diagonal streak
+        const t = Math.random();
+        return {
+          x: band ? W * (.3 + .35 * t) + (Math.random() - .5) * W * .18 : Math.random() * W,
+          y: band ? H * (.95 - .9 * t) + (Math.random() - .5) * H * .12 : Math.random() * H,
+          r: Math.random() * 1.1 + .2,
+          a: Math.random() * .6 + .15,
+          vx: (Math.random() - .5) * .08, vy: -Math.random() * .12 - .02,
+          tw: Math.random() * Math.PI * 2,
+        };
+      });
+    };
+    const draw = () => {
+      ctx.clearRect(0, 0, W, H);
+      for (const d of dots) {
+        if (!reduce) { d.x += d.vx; d.y += d.vy; d.tw += .03; }
+        if (d.y < -2) d.y = H + 2; if (d.x < -2) d.x = W + 2; if (d.x > W + 2) d.x = -2;
+        ctx.globalAlpha = d.a * (.6 + .4 * Math.sin(d.tw));
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(d.x, d.y, d.r, d.r);
+      }
+      requestAnimationFrame(draw);
+    };
+    addEventListener('resize', resize); resize(); draw();
+  })();
+  </script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

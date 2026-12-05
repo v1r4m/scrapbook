@@ -1,3 +1,4 @@
+import hashlib
 import os
 import secrets
 import sqlite3
@@ -80,6 +81,25 @@ def close_db(_exc):
 
 with sqlite3.connect(DB_PATH) as _conn:
     _conn.executescript(SCHEMA)
+
+
+# ---------- template filters ----------
+
+@app.template_filter("hexhash")
+def hexhash(row):
+    """Uppercase hex hash of the record's timestamp (id mixed in so same-second uploads differ)."""
+    raw = f"{row['created_at']}#{row['id']}".encode()
+    return hashlib.sha1(raw).hexdigest()[:8].upper()
+
+
+@app.template_filter("scatter")
+def scatter(n):
+    """Deterministic pseudo-random offsets for the scattered grid layout."""
+    h = int(hashlib.md5(str(n).encode()).hexdigest(), 16)
+    width = 62 + h % 34                 # 62–95% of the cell
+    shift = (h >> 8) % (101 - width)    # horizontal offset within the cell
+    drop = (h >> 16) % 140              # vertical drop in px
+    return f"--w:{width}%;--x:{shift}%;--y:{drop}px"
 
 
 # ---------- auth ----------

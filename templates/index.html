@@ -1,25 +1,23 @@
 {% extends "base.html" %}
 {% block content %}
-<section class="hero">
-  <h1>outfit inspo</h1>
-  <p>{{ lookbooks|length }} lookbooks</p>
+<section class="hero center">
+  <h1>[ LOOKBOOKS ]</h1>
+  <p class="code">{{ '%03d' % lookbooks|length }} ARCHIVES</p>
 </section>
 {% if lookbooks %}
-<div class="books">
+<div class="scatter">
   {% for lb in lookbooks %}
-  <a class="book" href="{{ url_for('lookbook', lb_id=lb.id) }}">
-    <div class="cover">
-      {% if lb.cover %}<img src="{{ url_for('thumb', filename=lb.cover) }}" alt="" loading="lazy">
-      {% else %}<span class="empty">no looks yet</span>{% endif %}
+  <a class="item" href="{{ url_for('lookbook', lb_id=lb.id) }}" style="{{ lb.id|scatter }}">
+    <div class="frame">
+      {% if lb.cover %}<img src="{{ url_for('thumb', filename=lb.cover) }}" alt="{{ lb.title }}" loading="lazy">
+      {% else %}<span class="empty">NO SIGNAL</span>{% endif %}
     </div>
-    <div class="meta">
-      <h2>{{ lb.title }}</h2>
-      <span>{{ lb.look_count }} looks · {{ lb.created_at[:10] }}</span>
-    </div>
+    <span class="code">{{ lb|hexhash }}</span>
+    <span class="title">{{ lb.title }} <em>/ {{ lb.look_count }}</em></span>
   </a>
   {% endfor %}
 </div>
 {% else %}
-<p class="placeholder">아직 룩북이 없어요.{% if is_admin %} <a href="{{ url_for('new_lookbook') }}">첫 룩북 만들기 →</a>{% endif %}</p>
+<p class="placeholder center">&gt; NO ARCHIVES FOUND{% if is_admin %} — <a href="{{ url_for('new_lookbook') }}">CREATE ONE</a>{% endif %}</p>
 {% endif %}
 {% endblock %}
